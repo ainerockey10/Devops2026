@@ -1,0 +1,583 @@
+
+
+Containers
+Docker & Containerization: From Theory to a Running Application
+Installing Docker, understanding containers, building images, running applications,
+networking, persistence and multi-container development.
+
+Hands-on System & Application Deployment Lab
+
+Lesson purpose.
+This practical introduces Docker as a software-engineering tool for packaging and
+running applications in consistent environments. Students move from theory to a
+complete working workflow: install Docker, verify the engine, run a container,
+inspect it, build a custom image with a Dockerfile, publish a port, persist data
+with volumes, create a network, and use Docker Compose for a small multi-container
+application.
+
+Lab assumption:
+Students use a supported Ubuntu Linux environment or the institution's approved
+Docker Desktop environment. The command-line workflow below is designed around
+Docker Engine on Ubuntu. Docker's official documentation currently lists supported
+64-bit Ubuntu releases and recommends installation through its official APT
+repository.
+
+================================================================================
+1. Learning Outcomes
+================================================================================
+- Define virtualisation, containerization, Docker Engine, image, container,
+  registry and Dockerfile.
+- Explain the difference between a virtual machine and a container.
+- Explain how Docker uses images, layers, containers, networks and volumes.
+- Install and verify Docker on Ubuntu.
+- Use essential Docker CLI commands to create, start, stop, inspect, log and
+  remove containers.
+- Pull an image from a registry and run it as a container.
+- Map a host port to a container port and explain port publishing.
+- Create a Dockerfile and build a custom image.
+- Use environment variables and basic container configuration.
+- Persist application data using Docker volumes.
+- Create an isolated Docker network and connect containers to it.
+- Use Docker Compose to define and run a small multi-container application.
+- Identify common installation, networking, storage and permission problems.
+- Apply basic container-security and software-engineering practices.
+
+================================================================================
+2. Essential Theory: What Problem Does Docker Solve?
+================================================================================
+Virtualization: A technique for creating virtual representations of computing
+resources. A traditional virtual machine normally includes a complete guest
+operating system.
+
+Containerization: An operating-system-level approach in which applications run as
+isolated processes while sharing the host kernel. A container packages an
+application with the files and dependencies required to run it.
+
+Docker: A platform and ecosystem for developing, packaging, distributing and
+running applications using containers.
+
+Source Code -> Dockerfile -> Image -> Container -> Running Application
+
+Why containers matter in software engineering
+Software often fails when development, testing and production environments differ.
+One developer may have a different runtime version, library version,
+operating-system package or configuration from another developer. Containerization
+addresses this by allowing the application environment to be packaged in a
+repeatable artifact.
+
+This supports reproducibility, environment consistency, rapid deployment,
+isolation and continuous integration/continuous delivery (CI/CD).
+
+================================================================================
+3. Virtual Machines vs Containers
+================================================================================
+Aspect                | Virtual Machine                                      | Container
+----------------------+------------------------------------------------------+------------------------------------------------------
+Isolation             | Virtualized hardware environment and guest OS.       | Process-level isolation while sharing the host kernel.
+Operating system      | Normally includes a complete guest OS.               | Does not normally package a separate kernel.
+Startup               | Usually slower because a guest OS boots.            | Usually faster because the container starts a process.
+Resource overhead     | Generally higher.                                    | Generally lower.
+Typical use           | Different OS environments and infrastructure testing.| Application packaging, testing, services and deployment.
+Engineering value     | Useful for infrastructure and OS-level testing.      | Strong fit for repeatable application environments and CI/CD.
+
+================================================================================
+4. Docker Architecture
+================================================================================
+Docker Engine: The core Docker technology used to build and run containers.
+Docker daemon: The background service responsible for managing Docker objects and
+executing container-related operations.
+Docker CLI: The command-line interface through which users send commands to Docker.
+containerd: A container runtime component used by Docker Engine to manage container
+lifecycles.
+
+Student -> docker CLI -> Docker Engine / daemon -> containerd / runtime -> Container
+
+Theory connection:
+docker run requests Docker to obtain an image if necessary, create a container from
+it, configure runtime resources and start the container process.
+
+================================================================================
+5. Docker Vocabulary You Must Know
+================================================================================
+Term            | Definition                                                        | Software-engineering significance
+----------------+-------------------------------------------------------------------+-------------------------------------------
+Image           | An immutable, layered package containing files, binaries,        | A reproducible application/runtime artifact.
+                | libraries and configuration required to run a container.          |
+Container       | A running or stopped instance created from an image.             | An executable instance of an application component.
+Registry        | A service that stores and distributes container images.          | Supports sharing and deployment of artifacts.
+Docker Hub      | A public container registry operated by Docker.                  | Provides published images and repositories.
+Dockerfile      | A text file containing instructions used to build an image.      | Turns environment construction into version-controlled configuration.
+Volume          | Docker-managed persistent storage independent of a container's   | Allows important data to survive container replacement.
+                | writable layer.                                                   |
+Network         | A Docker-managed communication mechanism.                        | Supports service-to-service communication.
+Port publishing | Mapping a host port to a container port.                         | Makes a containerized service reachable from outside the container.
+Compose         | A tool for defining and managing multi-container applications    | Encodes application infrastructure as reproducible configuration.
+                | using YAML.                                                       |
+
+================================================================================
+6. Environment Preparation
+================================================================================
+Student check
+1. Confirm the computer is running Ubuntu 64-bit or the laboratory's approved
+   Docker environment.
+2. Open Terminal.
+3. Check the OS release.
+4. Confirm administrative privileges.
+5. Ensure Internet connectivity.
+
+    cat /etc/os-release
+    uname -m
+    whoami
+    ip addr
+
+Why check the environment first?
+System administration begins with environment discovery. Installation instructions
+depend on OS, architecture, privileges and package-management configuration.
+
+================================================================================
+7. Install Docker Engine on Ubuntu
+================================================================================
+Use Docker's official repository method. The official Ubuntu instructions cover
+prerequisites, repository setup, package installation and verification.
+
+Step 1 - Remove conflicting packages where necessary
+Only remove packages that actually exist and follow the laboratory policy.
+
+    sudo apt remove docker.io docker-compose docker-compose-v2 docker-doc docker-buildx podman-docker containerd runc
+
+Step 2 - Update APT and install prerequisites
+
+    sudo apt update
+    sudo apt install ca-certificates curl
+
+Theory: package managers maintain metadata about software repositories. Updating
+package indexes reduces the chance of using stale metadata.
+
+Step 3 - Install Docker's repository key
+
+    sudo install -m 0755 -d /etc/apt/keyrings
+    sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+    sudo chmod a+r /etc/apt/keyrings/docker.asc
+
+Theory: package signing helps verify that packages came from a trusted repository
+and were not altered in transit.
+
+Step 4 - Add the official Docker APT repository
+
+    sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
+    Types: deb
+    URIs: https://download.docker.com/linux/ubuntu
+    Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+    Components: stable
+    Architectures: $(dpkg --print-architecture)
+    Signed-By: /etc/apt/keyrings/docker.asc
+    EOF
+
+    sudo apt update
+
+Theory: a repository is a managed source of packages. APT can then install and
+update Docker through the normal package-management workflow.
+
+Step 5 - Install Docker Engine and supporting components
+
+    sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+These packages provide Docker Engine, CLI, containerd, Buildx and the Compose
+plugin.
+
+Step 6 - Verify the Docker service
+
+    sudo systemctl status docker
+
+If required:
+
+    sudo systemctl start docker
+
+Theory: Docker Engine runs as a system service. systemctl manages services on
+systemd-based Linux systems.
+
+================================================================================
+8. First Verification: Hello World
+================================================================================
+    sudo docker run hello-world
+
+Docker retrieves the image if needed, creates a container, starts it, prints
+confirmation and exits. This is the standard verification step in Docker's
+installation guidance.
+
+Trace:
+docker = CLI ->
+run = create/start workflow ->
+hello-world = image reference.
+
+Fundamental relationship:
+image -> container -> process.
+
+================================================================================
+9. Essential Docker Commands
+================================================================================
+Command                        | Purpose                  | Concept
+-------------------------------+--------------------------+--------------------------------
+docker version                 | Version information.     | Client-server architecture.
+docker info                    | Engine information.      | Runtime state.
+docker images                  | List images.             | Image management.
+docker pull IMAGE              | Download an image.       | Registry -> local image store.
+docker run IMAGE               | Create/start a container.| Image -> container.
+docker ps                      | List running containers. | Lifecycle.
+docker ps -a                   | List all containers.     | Stopped objects remain.
+docker logs CONTAINER          | Display output.          | Observability.
+docker exec -it CONTAINER sh   | Execute a command inside.| Interaction.
+docker stop CONTAINER          | Stop.                    | Lifecycle.
+docker start CONTAINER         | Start stopped container. | Lifecycle.
+docker rm CONTAINER            | Remove container.        | Cleanup.
+docker rmi IMAGE               | Remove image when unused.| Image lifecycle.
+
+================================================================================
+10. Run a Web Server Container
+================================================================================
+Concept: port publishing
+A process inside a container can listen on a container port without automatically
+being reachable through the host interface. Docker can publish a container port
+onto a host port.
+
+-p 8080:80 means host port 8080 -> container port 80.
+
+    docker run -d --name web-demo -p 8080:80 nginx
+
+Open http://localhost:8080.
+
+-d: detached mode.
+--name web-demo: human-readable name.
+-p 8080:80: host-to-container port mapping.
+nginx: image used for the container.
+
+    docker ps
+    docker logs web-demo
+    docker inspect web-demo
+
+Software-engineering connection:
+Logs, status and inspection provide observability and evidence about whether a
+container is operating as expected.
+
+================================================================================
+11. Container Lifecycle
+================================================================================
+Create -> Start -> Running -> Stop -> Restart / Remove
+
+    docker stop web-demo
+    docker ps -a
+    docker start web-demo
+    docker stop web-demo
+    docker rm web-demo
+
+Important:
+Stopping is not removing. A stopped container remains until it is removed.
+
+================================================================================
+12. Images and Image Layers
+================================================================================
+Image: A standardized package containing files, libraries, binaries and
+configuration required to run a container. Images are immutable and layered.
+
+    docker images
+    docker image ls
+
+Layers allow Docker to reuse unchanged portions of images. A container adds a
+writable layer on top of image layers.
+
+================================================================================
+13. Build Your Own Image with a Dockerfile
+================================================================================
+A Dockerfile is a text document containing instructions used to build an image. It
+specifies the base image, files copied into the image, commands executed during
+construction and the default startup process.
+
+13.1 Create a simple web application
+
+    mkdir docker-web-lab
+    cd docker-web-lab
+
+Create index.html:
+
+    <!DOCTYPE html>
+    <html>
+    <head><title>Software Engineering III</title></head>
+    <body>
+      <h1>Hello from a Docker Container</h1>
+      <p>Kabale University Software Engineering III Practical</p>
+    </body>
+    </html>
+
+13.2 Create the Dockerfile
+
+    FROM nginx:alpine
+    COPY index.html /usr/share/nginx/html/index.html
+    EXPOSE 80
+
+FROM: base image.
+COPY: copies files into the image.
+EXPOSE: documents intended service port; it does not publish the port.
+
+13.3 Build
+
+    docker build -t kabale-web:1.0 .
+
+The final . supplies the build context. The builder uses the Dockerfile and files
+available in that context.
+
+13.4 Run
+
+    docker run -d --name kabale-web-container -p 8080:80 kabale-web:1.0
+    curl http://localhost:8080
+
+Key distinction:
+Dockerfile = recipe; image = built artifact; container = executing instance.
+
+================================================================================
+14. Build Context and .dockerignore
+================================================================================
+Build context: The files made available to the Docker build process.
+
+    .git
+    .gitignore
+    node_modules
+    *.log
+    .env
+
+Why?
+Avoiding unnecessary or sensitive files in the build context improves build
+performance and reduces accidental inclusion of secrets or irrelevant files.
+
+================================================================================
+15. Environment Variables
+================================================================================
+Environment variable: A named value supplied to a process through its environment,
+often used for runtime configuration.
+
+    docker run --rm -e APP_ENV=development alpine sh -c 'echo $APP_ENV'
+
+Do not hard-code passwords, API keys or other secrets into Dockerfiles or source
+control. Separate application code from environment-specific configuration.
+
+================================================================================
+16. Persistent Storage with Volumes
+================================================================================
+Volume: Docker-managed storage designed to persist data independently of a
+container's lifecycle.
+
+A container is replaceable. If important data exists only in its writable layer,
+removing the container can remove that data. Persistent state should therefore use
+an appropriate storage mechanism.
+
+    docker volume create se-lab-data
+    docker volume ls
+    docker run -d --name volume-demo -v se-lab-data:/usr/share/nginx/html nginx
+    docker volume inspect se-lab-data
+
+Question:
+What happens to the volume when the container is removed? Why is this useful for
+databases and other stateful services?
+
+================================================================================
+17. Docker Networks
+================================================================================
+Docker network: A logical network managed by Docker that allows containers to
+communicate according to the network configuration.
+
+    docker network create se-network
+    docker network ls
+    docker run -d --name web1 --network se-network nginx
+    docker network inspect se-network
+
+Why networks matter:
+Modern applications often consist of multiple services. A web service may
+communicate with an API, which communicates with a database. Networks provide
+controlled service-to-service communication.
+
+================================================================================
+18. Multi-Container Applications with Docker Compose
+================================================================================
+Docker Compose: A tool for defining and running multi-container applications using
+a declarative YAML configuration.
+
+Create compose.yaml:
+
+    services:
+      web:
+        image: nginx:alpine
+        ports:
+          - "8080:80"
+
+      app:
+        image: nginx:alpine
+
+Run it:
+
+    docker compose up -d
+    docker compose ps
+    docker compose logs
+    docker compose down
+
+Compose turns manual infrastructure commands into declarative configuration that
+can be version-controlled, reviewed and reproduced. This is an important
+software-engineering connection.
+
+================================================================================
+19. Application Containerization Pattern
+================================================================================
+A typical Python application Dockerfile might look like:
+
+    FROM python:3.13
+    WORKDIR /app
+    COPY requirements.txt .
+    RUN pip install --no-cache-dir -r requirements.txt
+    COPY . .
+    EXPOSE 8000
+    CMD ["python", "app.py"]
+
+Interpretation:
+FROM      provides the runtime foundation;
+WORKDIR   sets the application directory;
+COPY      transfers project files;
+RUN       installs dependencies at build time;
+EXPOSE    documents the service port; and
+CMD       supplies the default process.
+
+================================================================================
+20. Image Naming, Tagging and Registries
+================================================================================
+Tag: A label associated with an image reference, commonly used to identify a
+version or release.
+
+    docker build -t kabale-web:1.0 .
+    docker tag kabale-web:1.0 kabale-web:latest
+    docker images
+
+A registry stores and distributes images. Teams can publish images and retrieve
+them during deployment. Building, tagging and publishing are distinct stages of an
+image workflow.
+
+Laboratory rule: Never publish images containing passwords, private keys,
+confidential university data or other sensitive material.
+
+================================================================================
+21. Container Security Principles
+================================================================================
+- Use trusted and maintained base images.
+- Keep images small by avoiding unnecessary packages.
+- Do not store secrets directly in Dockerfiles.
+- Prefer a non-root application user where supported.
+- Expose only required ports.
+- Keep Docker and base images maintained according to policy.
+- Use least privilege when granting access to Docker.
+- Do not assume containers provide complete isolation equivalent to separate
+  physical machines.
+
+Important:
+Access to the Docker daemon can carry significant privileges. Treat Docker
+administrative access as a security decision rather than simply a convenience
+setting.
+
+================================================================================
+22. Troubleshooting
+================================================================================
+Problem                     | Likely cause                                | Investigation
+----------------------------+---------------------------------------------+--------------------------------------------
+docker: command not found   | CLI not installed or PATH issue.            | Check installation and docker version.
+Cannot connect to Docker    | Service not running or permission issue.    | sudo systemctl status docker; inspect
+daemon                      |                                             | permissions.
+Permission denied           | User lacks permission.                      | Use the approved privilege workflow; do not
+                            |                                             | weaken security blindly.
+Port already allocated      | Another service uses the host port.         | Use another host port or identify the
+                            |                                             | existing service.
+Container exits immediately | Main process finished or failed.            | docker ps -a and docker logs CONTAINER.
+Image not found             | Incorrect image/tag or registry access.     | Check the image reference and docker pull IMAGE.
+Build fails                 | Dockerfile syntax, missing file or          | Read build output and inspect the build
+                            | dependency issue.                           | context.
+Data disappears             | Data stored only in disposable container    | Use a volume or suitable mount.
+                            | layer.                                      |
+
+================================================================================
+23. Integrated Practical Challenge
+================================================================================
+Build and Run a Small Containerized Web Service
+1. Verify Docker installation.
+2. Create se-docker-lab.
+3. Create an index.html identifying yourself as a Year 3 Software Engineering
+   student.
+4. Create a Dockerfile using a lightweight web-server image.
+5. Build se-web:1.0.
+6. Run it as a named container.
+7. Publish it through a host port.
+8. Verify it using a browser or curl.
+9. Inspect the container and logs.
+10. Stop and remove the container.
+11. Recreate it from the same image.
+12. Explain why the image enables environment recreation.
+13. Create a volume and explain persistent storage.
+14. Create a network and explain service communication.
+15. Create a basic compose.yaml and explain declarative infrastructure.
+
+================================================================================
+24. Evidence for the Lecturer
+================================================================================
+- Docker version output.
+- docker ps showing the application.
+- Browser or curl output.
+- Dockerfile.
+- Successful build output.
+- docker images showing the custom image.
+- Container logs.
+- Volume listing/inspection.
+- Network listing/inspection.
+- Compose file and evidence of startup.
+- Short explanation of image -> container -> process.
+
+================================================================================
+25. Review Questions
+================================================================================
+1. Define Docker, image and container.
+2. Explain container versus VM.
+3. Why are images immutable and layered?
+4. What happens conceptually when docker run nginx executes?
+5. Differentiate docker stop and docker rm.
+6. Why is port publishing required for many web applications?
+7. What is the role of a Dockerfile?
+8. Why is .dockerignore useful?
+9. Why should persistent data be separated from a container's writable layer?
+10. What problem does Docker networking solve?
+11. Why is Compose useful for multi-service applications?
+12. Why should secrets not be placed in a Dockerfile?
+13. What evidence helps troubleshoot a container that exits immediately?
+14. How does containerization support CI/CD?
+
+================================================================================
+27. Key Takeaways
+================================================================================
+Package:
+Images package application code and runtime dependencies.
+
+Run:
+Containers are executable instances of images.
+
+Persist:
+Volumes separate important data from disposable containers.
+
+Connect:
+Networks enable controlled service communication.
+
+Automate:
+Dockerfiles and Compose turn environment setup into reproducible configuration.
+
+Engineer:
+Containers support repeatable development, testing and deployment workflows.
+
+Official references for the lecturer:
+- Docker Get Started
+- Docker Engine on Ubuntu
+- What is a Docker Image?
+- Writing a Dockerfile
+- Build, Tag and Publish an Image
+
+--------------------------------------------------------------------------------
+End of document. Last modified on the site: Sunday, 6 September 2026, 2:40 PM
